@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <RF24.h>
-
+#include "calibration.h"
 
 #define CE_PIN   4 
 #define CSN_PIN  5 
@@ -17,20 +17,14 @@ const int J2VRxPin = 35;
 const int J2VRyPin = 34;
 
 // Data struct to send
-struct DataPackage {
-  int j1x = 2048;
-  int j1y = 2048;
-  int j2x = 2048;
-  int j2y = 2048;
-};
-
+JoysticksRestingPositions restingPositions;
 DataPackage data;
 RF24 radio(CE_PIN, CSN_PIN);
 uint8_t address[6] = "00001";
 
 void setup() {
   Serial.begin(115200);
-  
+  Serial.print("Size of struct: "); Serial.println(sizeof(DataPackage));
   // Custom SPI bus initialization
   SPI.begin(SCK_PIN, MISO_PIN, MOSI_PIN, CSN_PIN);
 
@@ -46,20 +40,36 @@ void setup() {
   radio.stopListening();
   
   Serial.println("Transmitter Ready!");
+
+  restingPositions = calibrateJoysticks(J1VRxPin, J1VRyPin, J2VRxPin, J2VRyPin);
+  Serial.println("Calibration complete! You can now use the controller");
 }
 
 void loop() {
-  // Raw joystick readings
-  data.j1x = analogRead(J1VRxPin);
-  data.j1y = analogRead(J1VRyPin);
-  data.j2x = analogRead(J2VRxPin);
-  data.j2y = analogRead(J2VRyPin);
+  
+  int deadZone = 12;
+
+  data.j1x = processJoystick(analogRead(J1VRxPin), restingPositions.j1x, deadZone);
+  data.j1y = processJoystick(analogRead(J1VRyPin), restingPositions.j1y, deadZone);
+  data.j2x = processJoystick(analogRead(J2VRxPin), restingPositions.j2x, deadZone);
+  data.j2y = processJoystick(analogRead(J2VRyPin), restingPositions.j2y, deadZone);
 
   // Send data package
   bool report = radio.write(&data, sizeof(DataPackage));
 
   if (report) {
-    Serial.printf("RAW Sent -> J1:%d,%d | J2:%d,%d\n", data.j1x, data.j1y, data.j2x, data.j2y);
+    Serial.print("RAW Sent -> J1 X:"); Serial.print(data.j1x);
+    Serial.print(" Y:");   Serial.print(data.j1y);
+    Serial.print("  |  ");
+    Serial.print("J2 X:"); Serial.print(data.j2x);
+    Serial.print(" Y:");   Serial.print(data.j2y);
+
+    Serial.print("     Computed Resting Positions -> ");
+    Serial.print(" J1X:");   Serial.print(restingPositions.j1x);
+    Serial.print(" J1Y:");   Serial.print(restingPositions.j1y);
+    Serial.print("  |  ");
+    Serial.print(" J2X:");   Serial.print(restingPositions.j2x);
+    Serial.print(" J2Y:");   Serial.println(restingPositions.j2y);
   } else {
     Serial.println("Transmission failed.");
   }
