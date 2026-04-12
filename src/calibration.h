@@ -14,6 +14,9 @@ struct DataPackage {
   uint8_t j1y;
   uint8_t j2x;
   uint8_t j2y;
+  uint8_t j1b : 1;
+  uint8_t j2b : 1;
+
 };
 
 // Reads the joystick positions for 1 second and does an initial average of the resting positions
